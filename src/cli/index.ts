@@ -2,7 +2,8 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { version } from '../../package.json';
+const packageJson = require('../../package.json');
+const { version } = packageJson;
 
 export class CLI {
   private program: Command;

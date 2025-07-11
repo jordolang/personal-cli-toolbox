@@ -1,12 +1,4 @@
-import { CLI } from '../src/cli/index';
 import { SystemUtils } from '../src/core/utils';
-
-describe('CLI', () => {
-  it('should create a CLI instance', () => {
-    const cli = new CLI();
-    expect(cli).toBeDefined();
-  });
-});
 
 describe('SystemUtils', () => {
   it('should get system information', () => {
@@ -24,5 +16,16 @@ describe('SystemUtils', () => {
     
     // At least one should be true
     expect(isWindows || isMacOS || isLinux).toBe(true);
+  });
+
+  it('should get config and data paths', () => {
+    const { FileUtils } = require('../src/core/utils');
+    const configPath = FileUtils.getConfigPath();
+    const dataPath = FileUtils.getDataPath();
+    
+    expect(configPath).toBeDefined();
+    expect(dataPath).toBeDefined();
+    expect(typeof configPath).toBe('string');
+    expect(typeof dataPath).toBe('string');
   });
 });

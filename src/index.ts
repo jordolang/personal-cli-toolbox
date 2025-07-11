@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { CLI } from './cli/index.js';
+import { CLI } from './cli/index';
 
 async function main() {
   const cli = new CLI();
