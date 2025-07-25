@@ -4,8 +4,8 @@
   "description": "A comprehensive personal CLI toolbox for automation and productivity",
   "main": "dist/index.js",
   "bin": {
-    "cli-toolbox": "dist/cli/index.js",
-    "pct": "dist/cli/index.js"
+    "cli-toolbox": "dist/index.js",
+    "pct": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",
