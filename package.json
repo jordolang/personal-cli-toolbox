@@ -4,6 +4,7 @@
   "description": "A comprehensive personal CLI toolbox for automation and productivity",
   "main": "dist/index.js",
   "bin": {
+    "cli-toolbox": "dist/cli/index.js",
     "pct": "dist/cli/index.js"
   },
   "scripts": {
@@ -32,15 +33,21 @@
     "node": ">=16.0.0"
   },
   "dependencies": {
+    "@types/blessed": "^0.1.25",
     "@types/node": "^20.10.0",
+    "blessed": "^0.1.81",
+    "blessed-contrib": "^4.11.0",
     "chalk": "^5.3.0",
     "commander": "^11.1.0",
-    "inquirer": "^9.2.0",
+    "highlight.js": "^11.11.1",
+    "inquirer": "^9.3.7",
+    "js-yaml": "^4.1.0",
     "ora": "^7.0.0"
   },
   "devDependencies": {
     "@types/inquirer": "^9.0.0",
     "@types/jest": "^29.5.0",
+    "@types/js-yaml": "^4.0.9",
     "@typescript-eslint/eslint-plugin": "^6.0.0",
     "@typescript-eslint/parser": "^6.0.0",
     "eslint": "^8.50.0",
