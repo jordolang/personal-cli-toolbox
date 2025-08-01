@@ -3,15 +3,18 @@ import contrib from 'blessed-contrib';
 import chalk from 'chalk';
 import hljs from 'highlight.js';
 import { ScriptMetadata, ScriptExecutionResult } from '../types/index';
+import { ExternalToolsIntegration } from '../integrations/external-tools';
 
 export class EnhancedUIManager {
   private screen: blessed.Widgets.Screen | null = null;
   private currentScripts: ScriptMetadata[] = [];
   private selectedScript: ScriptMetadata | null = null;
   private searchTerm = '';
+  private externalTools: ExternalToolsIntegration;
 
   constructor() {
     // ScriptManager will be initialized when needed
+    this.externalTools = new ExternalToolsIntegration();
   }
 
   async startEnhancedUI(): Promise<void> {
@@ -86,6 +89,7 @@ export class EnhancedUIManager {
         '🏠 Dashboard',
         '🚀 Execute',
         '📜 Scripts',
+        '🧰 External Tools',
         '🔍 Search',
         '⚙️ Config',
         '📊 System',
@@ -331,6 +335,10 @@ export class EnhancedUIManager {
         
         case '📜 Scripts':
           await this.loadScriptsByCategory(scriptTable, 'all');
+          break;
+        
+        case '🧰 External Tools':
+          await this.showExternalTools(scriptTable, outputBox, progressBar, statusBox);
           break;
         
         case '🔍 Search':
@@ -620,6 +628,80 @@ Use the search box above to find scripts by:
     outputBox.setContent(systemInfo);
   }
 
+  private async showExternalTools(
+    scriptTable: contrib.Widgets.TableElement,
+    outputBox: blessed.Widgets.BoxElement,
+    progressBar: contrib.Widgets.GaugeElement,
+    statusBox: blessed.Widgets.BoxElement
+  ): Promise<void> {
+    if (!this.screen) return;
+
+    const tools = this.externalTools.getTools();
+    
+    const tableData = {
+      headers: ['Tool', 'Description', 'Category', 'Action'],
+      data: Array.from(tools.entries()).map(([, tool]) => [
+        `${tool.icon} ${tool.name}`,
+        tool.description,
+        tool.category,
+        'Press Enter to run'
+      ])
+    };
+
+    scriptTable.setData(tableData);
+
+    // Store tool keys for selection
+    const toolKeys = Array.from(tools.keys());
+
+    // Handle tool selection
+    scriptTable.removeAllListeners('select');
+    scriptTable.on('select', async (_item: any, index?: number) => {
+      const selectedIndex = index ?? 0;
+      const selectedToolKey = toolKeys[selectedIndex];
+      const selectedTool = selectedToolKey ? tools.get(selectedToolKey) : undefined;
+
+      if (selectedTool && this.screen) {
+        statusBox.setContent('{center}Running tool...{/center}');
+        outputBox.setContent('');
+        progressBar.setPercent(0);
+        this.screen.render();
+
+        try {
+          await selectedTool.handler(this.screen, (text: string) => {
+            const currentContent = outputBox.getContent() || '';
+            outputBox.setContent(currentContent + '\n' + text);
+            this.screen?.render();
+          });
+          
+          statusBox.setContent('{center}Tool completed{/center}');
+        } catch (error) {
+          statusBox.setContent('{center}{red-fg}Tool failed{/red-fg}{/center}');
+          outputBox.setContent(`{red-fg}❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}{/red-fg}`);
+        }
+        
+        this.screen.render();
+      }
+    });
+
+    outputBox.setContent(`{#ffaa00-fg}🧰 External Tools{/}
+
+Available tools to enhance your productivity:
+
+{#00d4aa-fg}🎵 CLI Music Downloader{/}
+Download music by providing artist and song name
+
+{#00d4aa-fg}📱 Mobile Tracker{/}
+Track phone numbers with automatic formatting
+
+{#00d4aa-fg}🔓 Device Unlock Toolkit{/}
+Device unlocking utilities with CLI and GUI modes
+
+{#00d4aa-fg}📝 Gist Parser{/}
+Parse and execute GitHub gists
+
+Select a tool from the table and press Enter to run it.`);
+  }
+
   private showHelpInterface(outputBox: blessed.Widgets.BoxElement): void {
     outputBox.setContent(`{#ffaa00-fg}❓ Help & Documentation{/}
 
@@ -634,6 +716,7 @@ Use the search box above to find scripts by:
 • Dashboard: Overview and stats
 • Execute: Run selected scripts
 • Scripts: Browse all scripts
+• External Tools: Access integrated CLI tools
 • Search: Find scripts by various criteria
 • Config: Manage settings
 • System: View system information
