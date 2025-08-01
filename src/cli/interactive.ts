@@ -1,6 +1,7 @@
 import inquirer from 'inquirer';
 import chalk from 'chalk';
 import { ScriptRunner } from './script-runner';
+import { ExternalToolsInteractive } from '../integrations/external-tools-interactive';
 
 export interface InteractiveChoice {
   name: string;
@@ -11,9 +12,11 @@ export interface InteractiveChoice {
 export class InteractiveMode {
   private scriptRunner: ScriptRunner;
   private isRunning: boolean = false;
+  private externalTools: ExternalToolsInteractive;
 
   constructor() {
     this.scriptRunner = new ScriptRunner();
+    this.externalTools = new ExternalToolsInteractive();
   }
 
   async start(): Promise<void> {
@@ -211,24 +214,40 @@ export class InteractiveMode {
   private async toolsFlow(): Promise<void> {
     console.log(chalk.cyan('\n🔧 Additional Tools'));
     
+    const tools = this.externalTools.getTools();
+    const choices = Array.from(tools.entries()).map(([key, tool]) => ({
+      name: `${tool.icon} ${tool.name} - ${chalk.gray(tool.description)}`,
+      value: key
+    }));
+    choices.push({ name: '🔙 Back to main menu', value: 'back' });
+    
     const { tool } = await inquirer.prompt([
       {
         type: 'list',
         name: 'tool',
         message: 'Select a tool:',
-        choices: [
-          { name: '🌐 Network utilities', value: 'network' },
-          { name: '📁 File operations', value: 'file' },
-          { name: '🔐 Security tools', value: 'security' },
-          { name: '📈 Performance monitor', value: 'performance' },
-          { name: '🔙 Back to main menu', value: 'back' }
-        ]
+        choices
       }
     ]);
 
     if (tool === 'back') return;
 
-    console.log(chalk.yellow(`🔧 ${tool} tools coming soon...`));
+    const selectedTool = tools.get(tool);
+    if (selectedTool) {
+      console.log(chalk.cyan(`\n${selectedTool.icon} Running ${selectedTool.name}...\n`));
+      
+      try {
+        // Create a simple output callback for console mode
+        const outputCallback = (text: string) => {
+          console.log(text);
+        };
+        
+        await selectedTool.handler(outputCallback);
+      } catch (error) {
+        console.error(chalk.red(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`));
+      }
+    }
+    
     await this.pressEnterToContinue();
   }
 
