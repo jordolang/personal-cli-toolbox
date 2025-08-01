@@ -8,6 +8,7 @@ import { ConfigManager } from '../core/ConfigManager';
 import { UIManager } from './ui-manager';
 import { EnhancedUIManager } from './enhanced-ui-manager';
 import { ScriptManager } from '../core/ScriptManager';
+import { MusicPlayerLauncher } from '../music/player-index';
 import * as path from 'path';
 const packageJson = require('../../package.json');
 const { version } = packageJson;
@@ -211,6 +212,22 @@ export class CLI {
         const { FileExplorer } = await import('../explorer/core/explorer.js');
         const explorer = new FileExplorer();
         await explorer.preview(file, options.type);
+      });
+
+    // Music player command
+    this.program
+      .command('music')
+      .description('Launch the full-featured music player')
+      .action(async () => {
+        console.log(chalk.cyan('🎵 Launching Music Player...'));
+        console.log(chalk.gray('Press Q or Esc to exit the player\n'));
+        
+        try {
+          await MusicPlayerLauncher.launch();
+        } catch (error) {
+          console.error(chalk.red('❌ Failed to launch music player:'), error);
+          process.exit(1);
+        }
       });
 
     // Test command for quick validation

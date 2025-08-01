@@ -2,6 +2,7 @@ import inquirer from 'inquirer';
 import chalk from 'chalk';
 import { ScriptRunner } from './script-runner';
 import { ExternalToolsInteractive } from '../integrations/external-tools-interactive';
+import { MusicPlayerLauncher } from '../music/player-index';
 
 export interface InteractiveChoice {
   name: string;
@@ -42,6 +43,7 @@ export class InteractiveMode {
     const choices: InteractiveChoice[] = [
       { name: '🚀 Execute Script', value: 'execute', description: 'Run a script or command' },
       { name: '📋 List Scripts', value: 'list', description: 'View available scripts' },
+      { name: '🎵 Music Player', value: 'music', description: 'Launch full-featured music player' },
       { name: '⚙️  Configuration', value: 'config', description: 'Manage settings' },
       { name: '📊 System Info', value: 'info', description: 'Display system information' },
       { name: '🔧 Tools', value: 'tools', description: 'Additional utilities' },
@@ -78,6 +80,9 @@ export class InteractiveMode {
         break;
       case 'info':
         await this.showSystemInfo();
+        break;
+      case 'music':
+        await this.launchMusicPlayer();
         break;
       case 'tools':
         await this.toolsFlow();
@@ -280,6 +285,19 @@ export class InteractiveMode {
         transformer: () => ''
       }
     ]);
+  }
+
+  private async launchMusicPlayer(): Promise<void> {
+    console.log(chalk.cyan('\n🎵 Launching Music Player...'));
+    console.log(chalk.gray('Press Q or Esc to return to the main menu\n'));
+    
+    try {
+      // The music player will take over the terminal
+      await MusicPlayerLauncher.launch();
+    } catch (error) {
+      console.error(chalk.red('❌ Failed to launch music player:'), error);
+      await this.pressEnterToContinue();
+    }
   }
 
   stop(): void {
