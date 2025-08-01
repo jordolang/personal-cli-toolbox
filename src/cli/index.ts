@@ -170,6 +170,49 @@ export class CLI {
         await this.handleAutoExecution(options);
       });
 
+    // File Explorer command
+    this.program
+      .command('explorer')
+      .description('Launch the interactive file explorer')
+      .option('-p, --path <path>', 'Start in specific directory', process.cwd())
+      .option('-s, --show-hidden', 'Show hidden files by default', false)
+      .option('-v, --view <mode>', 'View mode (list, grid, tree)', 'list')
+      .action(async (options) => {
+        const { FileExplorer } = await import('../explorer/core/explorer.js');
+        const { ExplorerUI } = await import('../explorer/ui/interface.js');
+        
+        const explorer = new FileExplorer({
+          startPath: options.path,
+          showHidden: options.showHidden,
+          viewMode: options.view
+        });
+        
+        const ui = new ExplorerUI(explorer);
+        await ui.start();
+      });
+
+    // File browser command
+    this.program
+      .command('browse <path>')
+      .description('Browse a specific path (local, ftp://, smb://, webdav://, nfs://)')
+      .option('-r, --recursive', 'List recursively', false)
+      .action(async (targetPath, options) => {
+        const { FileExplorer } = await import('../explorer/core/explorer.js');
+        const explorer = new FileExplorer();
+        await explorer.browse(targetPath, options);
+      });
+
+    // File preview command
+    this.program
+      .command('preview <file>')
+      .description('Preview a file')
+      .option('-t, --type <type>', 'Force preview type (text, image, hex)', 'auto')
+      .action(async (file, options) => {
+        const { FileExplorer } = await import('../explorer/core/explorer.js');
+        const explorer = new FileExplorer();
+        await explorer.preview(file, options.type);
+      });
+
     // Test command for quick validation
     this.program
       .command('hello')
