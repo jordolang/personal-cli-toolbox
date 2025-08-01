@@ -16,33 +16,44 @@ const readdir = promisify(fs.readdir);
 const stat = promisify(fs.stat);
 
 export class ScriptManager {
-  private scriptsDirectory: string;
+  private scriptsDirectories: string[];
   private scriptCache: Map<string, ScriptMetadata> = new Map();
   private supportedExtensions = ['.js', '.ts', '.py', '.sh', '.ps1', '.bat', '.cmd'];
 
-  constructor(scriptsDirectory: string = path.join(process.cwd(), 'scripts')) {
-    this.scriptsDirectory = scriptsDirectory;
-    this.ensureScriptsDirectory();
+  constructor(scriptsDirectories: string[] | string = [path.join(process.cwd(), 'scripts')]) {
+    // Handle backward compatibility - if string is passed, convert to array
+    if (typeof scriptsDirectories === 'string') {
+      this.scriptsDirectories = [scriptsDirectories];
+    } else {
+      // Ensure we always have at least the default scripts directory
+      this.scriptsDirectories = scriptsDirectories.length > 0 
+        ? scriptsDirectories 
+        : [path.join(process.cwd(), 'scripts')];
+    }
+    this.ensureScriptsDirectories();
   }
 
-  private ensureScriptsDirectory(): void {
+  private ensureScriptsDirectories(): void {
     try {
-      if (!fs.existsSync(this.scriptsDirectory)) {
-        fs.mkdirSync(this.scriptsDirectory, { recursive: true });
+      for (const scriptsDirectory of this.scriptsDirectories) {
+        if (!fs.existsSync(scriptsDirectory)) {
+          fs.mkdirSync(scriptsDirectory, { recursive: true });
+          console.log(chalk.green(`✅ Created scripts directory: ${scriptsDirectory}`));
+        }
         
-        // Create category subdirectories
-        const categories = ['setup', 'utilities', 'automation', 'custom'];
-        categories.forEach(category => {
-          const categoryPath = path.join(this.scriptsDirectory, category);
-          if (!fs.existsSync(categoryPath)) {
-            fs.mkdirSync(categoryPath, { recursive: true });
-          }
-        });
-        
-        console.log(chalk.green(`✅ Created scripts directory: ${this.scriptsDirectory}`));
+        // Create category subdirectories for the primary directory (first one)
+        if (scriptsDirectory === this.scriptsDirectories[0]) {
+          const categories = ['setup', 'utilities', 'automation', 'custom'];
+          categories.forEach(category => {
+            const categoryPath = path.join(scriptsDirectory, category);
+            if (!fs.existsSync(categoryPath)) {
+              fs.mkdirSync(categoryPath, { recursive: true });
+            }
+          });
+        }
       }
     } catch (error) {
-      console.error(chalk.red('❌ Error creating scripts directory:'), error);
+      console.error(chalk.red('❌ Error creating scripts directories:'), error);
     }
   }
 
@@ -50,7 +61,12 @@ export class ScriptManager {
     const scripts: ScriptInfo[] = [];
     
     try {
-      await this.walkDirectory(this.scriptsDirectory, scripts);
+      // Walk through all configured directories
+      for (const scriptsDirectory of this.scriptsDirectories) {
+        if (fs.existsSync(scriptsDirectory)) {
+          await this.walkDirectory(scriptsDirectory, scripts, scriptsDirectory);
+        }
+      }
       
       // Update cache
       for (const script of scripts) {
@@ -62,7 +78,7 @@ export class ScriptManager {
         }
       }
       
-      console.log(chalk.blue(`📋 Discovered ${scripts.length} scripts`));
+      console.log(chalk.blue(`📋 Discovered ${scripts.length} scripts from ${this.scriptsDirectories.length} directories`));
       return scripts;
     } catch (error) {
       console.error(chalk.red('❌ Error discovering scripts:'), error);
@@ -70,7 +86,7 @@ export class ScriptManager {
     }
   }
 
-  private async walkDirectory(dir: string, scripts: ScriptInfo[]): Promise<void> {
+  private async walkDirectory(dir: string, scripts: ScriptInfo[], baseDir: string): Promise<void> {
     try {
       const items = await readdir(dir);
       
@@ -79,12 +95,12 @@ export class ScriptManager {
         const itemStat = await stat(itemPath);
         
         if (itemStat.isDirectory()) {
-          await this.walkDirectory(itemPath, scripts);
+          await this.walkDirectory(itemPath, scripts, baseDir);
         } else if (itemStat.isFile()) {
           const ext = path.extname(item).toLowerCase();
           if (this.supportedExtensions.includes(ext)) {
-            const relativePath = path.relative(this.scriptsDirectory, itemPath);
-            const category = this.getCategoryFromPath(relativePath);
+            const relativePath = path.relative(baseDir, itemPath);
+            const category = this.getCategoryFromPath(relativePath, baseDir);
             
             const description = await this.getScriptDescription(itemPath);
             scripts.push({
@@ -103,9 +119,19 @@ export class ScriptManager {
     }
   }
 
-  private getCategoryFromPath(relativePath: string): string {
+  private getCategoryFromPath(relativePath: string, baseDir: string): string {
     const pathParts = relativePath.split(path.sep);
-    const validCategories = ['setup', 'utilities', 'automation', 'custom'];
+
+    if (baseDir.includes('CLI-Music-Downloader')) {
+      return 'music';
+    } else if (baseDir.includes('mobile-tracker')) {
+      return 'mobile';
+    } else if (baseDir.includes('gist_parser')) {
+      return 'gist';
+    }
+
+    // Handle subdirectories for other script types
+    const validCategories = ['setup', 'utilities', 'automation', 'custom', 'music', 'mobile', 'gist'];
     
     for (const part of pathParts) {
       if (validCategories.includes(part)) {
@@ -181,11 +207,17 @@ export class ScriptManager {
       const ext = path.extname(scriptPath).toLowerCase();
       const name = path.basename(scriptPath, ext);
       
+      // Find the base directory for the script
+      const baseDir = this.scriptsDirectories.find(dir => scriptPath.startsWith(dir));
+      if (!baseDir) {
+        throw new Error(`Could not find a base directory for script: ${scriptPath}`);
+      }
+
       // Default metadata
       const metadata: ScriptMetadata = {
         name,
         description: 'No description available',
-        category: this.getCategoryFromPath(path.relative(this.scriptsDirectory, scriptPath)) as any,
+        category: this.getCategoryFromPath(path.relative(baseDir, scriptPath), baseDir) as any,
         requirements: {
           runtime: this.getRuntimeFromExtension(ext)
         }
@@ -400,9 +432,12 @@ export class ScriptManager {
       const sourceName = path.basename(sourcePath, sourceExt);
       const finalName = targetName || sourceName;
       
+      // Use the primary scripts directory (first one in the array)
+      const primaryScriptsDirectory = this.scriptsDirectories[0] || path.join(process.cwd(), 'scripts');
+      
       // Determine category (default to custom)
       const category = 'custom';
-      const targetDir = path.join(this.scriptsDirectory, category);
+      const targetDir = path.join(primaryScriptsDirectory, category);
       const targetPath = path.join(targetDir, `${finalName}${sourceExt}`);
       
       // Ensure target directory exists

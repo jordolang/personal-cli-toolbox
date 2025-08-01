@@ -8,6 +8,7 @@ import { ConfigManager } from '../core/ConfigManager';
 import { UIManager } from './ui-manager';
 import { EnhancedUIManager } from './enhanced-ui-manager';
 import { ScriptManager } from '../core/ScriptManager';
+import * as path from 'path';
 const packageJson = require('../../package.json');
 const { version } = packageJson;
 
@@ -26,7 +27,8 @@ export class CLI {
     this.scriptRunner = new ScriptRunner();
     this.uiManager = new UIManager();
     this.enhancedUIManager = new EnhancedUIManager();
-    this.scriptManager = new ScriptManager();
+    const scriptDirectories = [      path.join(process.cwd(), 'scripts'),      path.join(process.cwd(), 'CLI-Music-Downloader'),      path.join(process.cwd(), 'mobile-tracker'),      path.join(process.cwd(), 'gist_parser'),    ];
+    this.scriptManager = new ScriptManager(scriptDirectories);
     this.configManager = new ConfigManager();
     this.setupCommands();
   }

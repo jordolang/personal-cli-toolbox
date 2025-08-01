@@ -1,10 +1,29 @@
 # CLI Toolbox
 
-A comprehensive personal CLI toolbox for automation and productivity, built with TypeScript, Commander.js, Inquirer.js, and Blessed.
+**A comprehensive suite of command-line tools for automation, productivity, and system management**
+
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Node.js](https://img.shields.io/badge/node-%3E%3D16.0.0-brightgreen.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-4.x-blue.svg)
+![Python](https://img.shields.io/badge/Python-3.8%2B-yellow.svg)
+
+The Personal CLI Toolbox is a modular collection of specialized command-line tools designed to streamline various workflows including automation, music downloading, OSINT research, device management, and more. Built with modern technologies and following best practices for reliability, security, and usability.
 
 ## 🚀 Features
 
-### ✨ Core Features
+##  Modules
+
+This toolbox is organized into several modules, each providing a distinct set of functionalities:
+
+- **[Core CLI Framework](#-core-cli-framework)**: The foundation of the toolbox, providing the main CLI interface, script management, and user interface.
+- **[Music Downloader](#-music-downloader)**: A comprehensive tool for downloading music from various sources with metadata and album art support.
+- **[Gist Parser](#-gist-parser)**: A modular system for fetching, analyzing, and processing GitHub gists.
+- **[Device Unlock Toolkit](#-device-unlock-toolkit)**: A professional toolkit for unlocking and recovering data from mobile devices.
+- **[Mobile Tracker](#-mobile-tracker)**: An OSINT tool for phone number analysis and geographic location tracking.
+
+---
+
+### ✨ Core CLI Framework
 - **Interactive Mode**: Rich terminal UI with navigation menus
 - **Direct Command Execution**: Run scripts and commands directly
 - **Script Discovery**: Automatically discovers and lists available scripts
@@ -27,29 +46,76 @@ A comprehensive personal CLI toolbox for automation and productivity, built with
 - **Timeout Control**: Configurable execution timeouts
 - **Error Handling**: Comprehensive error reporting and recovery
 
-## 🚀 Quick Start
+## 💿 Installation
 
-1. **Install Dependencies**
-   ```bash
-   npm install
-   ```
+### 🚀 Quick Install (Recommended)
 
-2. **Build the Project**
-   ```bash
-   npm run build
-   ```
+**1. Clone the repository:**
 
-3. **Start Using**
-   ```bash
-   # Interactive mode (default)
-   node dist/index.js
-   
-   # Show help
-   node dist/index.js --help
-   
-   # Test installation
-   node dist/index.js hello
-   ```
+```bash
+git clone https://github.com/jordolang/personal-cli-toolbox.git
+cd personal-cli-toolbox
+```
+
+**2. Run the bootstrap installer:**
+
+```bash
+# Make the installer executable
+chmod +x bootstrap/install.sh
+
+# Run the installer
+./bootstrap/install.sh
+```
+
+This will:
+- Detect your operating system and architecture
+- Install necessary dependencies
+- Download and install the `pct` command to `~/bin`
+- Add `~/bin` to your PATH
+
+**3. Verify installation:**
+
+```bash
+# Test the installation
+pct --help
+
+# Or start interactive mode
+pct
+```
+
+### 🛠️ Manual Installation
+
+**1. Clone and setup:**
+
+```bash
+git clone https://github.com/jordolang/personal-cli-toolbox.git
+cd personal-cli-toolbox
+```
+
+**2. Install Node.js dependencies:**
+
+```bash
+npm install
+```
+
+**3. Build the project:**
+
+```bash
+npm run build
+```
+
+**4. Test the installation:**
+
+```bash
+# Interactive mode (default)
+node dist/index.js
+
+# Show help
+node dist/index.js --help
+
+# Test basic functionality
+node dist/index.js hello
+```
 
 ## 🎮 Usage
 
@@ -262,6 +328,166 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+## 📱 Module Details
+
+### 🎵 Music Downloader
+
+**Location:** `CLI-Music-Downloader/` and `src/music/`
+
+A comprehensive music downloading solution with robust error handling, input validation, and user-friendly error reporting.
+
+**Key Features:**
+- **Smart Downloads**: High-quality audio extraction from YouTube and other sources
+- **Metadata Enhancement**: Automatic fetching of metadata and album art from iTunes, MusicBrainz, Shazam, and other sources
+- **Advanced Album Art Processing**: Primary iTunes API (600x600px), fallback Google Images with quality filtering
+- **Comprehensive Validation**: Phone number validation and formatting with multiple format options
+- **Error Handling**: Comprehensive error handling with detailed error reporting
+
+**Usage Examples:**
+```bash
+# Basic download
+download_music "The Beatles Hey Jude"
+
+# Download with enhanced metadata
+download_music "Adele Rolling in the Deep" --metadata-source musicbrainz
+
+# Skip metadata enhancement
+download_music "Queen Bohemian Rhapsody" --skip-metadata
+
+# Force metadata refresh
+download_music "Pink Floyd Comfortably Numb" --force-metadata
+```
+
+**Installation:**
+```bash
+cd CLI-Music-Downloader
+./scripts/install.sh
+```
+
+**Documentation:** [Music Downloader README](src/music/README.md)
+
+---
+
+### 📝 Gist Parser
+
+**Location:** `gist_parser/`
+
+A modular parser system designed to fetch, analyze, and process GitHub gists with intelligent file ordering and multi-language support.
+
+**Key Features:**
+- **GitHub API Integration**: Fetch gist content via HTTPS authentication
+- **Multi-Language Support**: Parse Python, JavaScript, Bash, and configuration files
+- **Intelligent File Ordering**: Dependency-based execution order using topological sorting
+- **Metadata Extraction**: Comments, instructions, dependencies
+- **Extensible Architecture**: Plugin-based parser system
+
+**Usage Examples:**
+```bash
+# Parse a gist and display analysis
+python main.py https://gist.github.com/username/gist_id
+
+# Export as executable script
+python main.py abc123def456 output_script.sh
+
+# Set GitHub token for private gists
+export GITHUB_TOKEN="your_github_token_here"
+python main.py private_gist_id
+```
+
+**Installation:**
+```bash
+cd gist_parser
+pip install -r requirements.txt
+```
+
+**Documentation:** [Gist Parser README](gist_parser/README.md)
+
+---
+
+### 📱 Device Unlock Toolkit
+
+**Location:** `device-unlock-toolkit/`
+
+A professional mobile device unlocking and recovery toolkit with wide device support and multiple unlock methods.
+
+**Key Features:**
+- **Wide Device Support**: Unlock devices from Apple, Samsung, Google, LG, and more
+- **Multiple Unlock Methods**: FRP bypass, carrier unlock, screen lock removal
+- **Advanced Data Recovery**: Recover deleted files, photos, contacts, messages
+- **Device Restoration**: Fix boot loops, black screens, and soft-bricks
+- **User-Friendly Interface**: Available in both GUI and CLI modes
+
+**Usage Examples:**
+```bash
+# Launch GUI mode
+python main.py --gui
+
+# CLI mode with device detection
+device-unlock-toolkit --detect
+
+# Help and available commands
+device-unlock-toolkit --help
+```
+
+**Installation:**
+```bash
+cd device-unlock-toolkit
+pip install -r requirements.txt
+python setup.py install
+```
+
+**Documentation:** [Device Unlock Toolkit README](device-unlock-toolkit/README.md)
+
+---
+
+### 🕵️ Mobile Tracker
+
+**Location:** `mobile-tracker/`
+
+An enhanced OSINT (Open Source Intelligence) tool for phone number analysis with detailed geographic location data.
+
+**Key Features:**
+- **Basic Phone Analysis**: Phone number validation, country code identification, carrier lookup
+- **Enhanced Geographic Information**: Detailed address formatting via OpenCage API
+- **Comprehensive Validation**: Advanced number validation with detailed error reporting
+- **Multiple Output Formats**: Terminal output, markdown reports, batch processing
+- **Timezone Information**: Primary timezone and current local time
+
+**Usage Examples:**
+```bash
+# Basic analysis
+python mobile-tracker.py "+1-740-616-6798"
+
+# Generate markdown report
+python mobile-tracker.py "+44 20 7946 0958" --markdown
+
+# Batch processing
+python mobile-tracker.py --batch numbers.txt
+
+# Phone number validation
+python phonenumber_validator.py --interactive
+```
+
+**Installation:**
+```bash
+cd mobile-tracker
+pip install -r requirements.txt
+export OPENCAGE_API_KEY="your_api_key_here"
+```
+
+**Documentation:** [Mobile Tracker README](mobile-tracker/README.md)
+
+---
+
+## 🛠️ Troubleshooting
+
+For common issues and frequently asked questions, see the [Troubleshooting Guide](TROUBLESHOOTING.md).
+
+**Quick Solutions:**
+- **`pct` command not found**: Ensure `~/bin` is in your PATH and restart your terminal
+- **Script execution fails**: Check file permissions with `chmod +x scripts/your-script.sh`
+- **Module-specific issues**: Refer to individual module README files for detailed troubleshooting
 
 ## 🤝 Contributing
 

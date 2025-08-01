@@ -455,3 +455,41 @@ export interface ShortcutConfig {
   context?: 'global' | 'interactive' | 'script';
   enabled: boolean;
 }
+
+export interface ScriptConfig {
+  name: string;
+  description: string;
+  category: string;
+  tags: string[];
+  path: string;
+  executable: boolean;
+  requiresConfirmation: boolean;
+  timeout: number;
+  env: Record<string, string>;
+  arguments: Array<{
+    name: string;
+    description: string;
+    required: boolean;
+    type: string;
+    default?: string;
+    validation?: {
+      pattern: string;
+      message: string;
+    };
+  }>;
+  examples: Array<{
+    command: string;
+    description: string;
+  }>;
+  dependencies: Array<{
+    name: string;
+    description: string;
+    command: string;
+    installInstructions: string;
+  }>;
+  errorHandling: {
+    retryCount: number;
+    retryDelay: number;
+    handleError: (error: Error, context: any) => Promise<any>;
+  };
+}
