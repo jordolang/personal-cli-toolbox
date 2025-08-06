@@ -14,7 +14,7 @@ export class FileExplorer {
   private fileSystem: FileSystem;
   private currentPath: string;
   private options: ExplorerOptions;
-  private preview: FilePreview;
+  private filePreview: FilePreview;
   private permissions: PermissionManager;
   private clipboard: ClipboardManager;
   private history: string[] = [];
@@ -30,7 +30,7 @@ export class FileExplorer {
     
     this.currentPath = options.startPath || process.cwd();
     this.fileSystem = this.getFileSystem(this.currentPath);
-    this.preview = new FilePreview();
+    this.filePreview = new FilePreview();
     this.permissions = new PermissionManager();
     this.clipboard = new ClipboardManager();
   }
@@ -185,7 +185,7 @@ export class FileExplorer {
       : path.join(this.currentPath, filePath);
     
     const content = await this.fileSystem.read(fullPath);
-    return this.preview.generate(fullPath, content, type);
+    return this.filePreview.generate(fullPath, content, type);
   }
 
   async changePermissions(filePath: string, mode: string): Promise<void> {

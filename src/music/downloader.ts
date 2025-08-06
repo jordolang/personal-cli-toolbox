@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { SecurityValidator, MusicDownloaderValidator, ValidationUtils, ValidationResult } from '../core/security/validator';
 
 const execAsync = promisify(exec);
 
@@ -101,80 +102,186 @@ export class NetworkError extends MusicDownloaderError {
   }
 }
 
-// Input validation utilities
+// Enhanced input validation utilities with comprehensive security
 export class InputValidator {
-  private static readonly FORBIDDEN_CHARS = /[<>:"|?*\x00-\x1f]/g;
+  private static readonly FORBIDDEN_CHARS = /[\u003c\u003e:\"|?*\\x00-\\x1f]/g;
   private static readonly MAX_FILENAME_LENGTH = 255;
   private static readonly MAX_QUERY_LENGTH = 500;
 
+  /**
+   * Validates song query with comprehensive security checks
+   */
   static validateSongQuery(query: string): void {
-    if (!query || typeof query !== 'string') {
-      throw new ValidationError('Song query must be a non-empty string', 
-        'Provide a song title and artist (e.g., "The Beatles Hey Jude")');
-    }
-
-    if (query.trim().length === 0) {
-      throw new ValidationError('Song query cannot be empty', 
-        'Provide a song title and artist (e.g., "Queen Bohemian Rhapsody")');
-    }
-
-    if (query.length > this.MAX_QUERY_LENGTH) {
-      throw new ValidationError(`Song query too long (max ${this.MAX_QUERY_LENGTH} characters)`, 
-        'Shorten your search query');
-    }
-
-    // Check for potentially malicious patterns
-    const suspiciousPatterns = [
-      /(\$\(.*\))/,           // Command substitution
-      /(`;|&&|\|\|)/,         // Command chaining
-      /(\.\.\/)/,             // Directory traversal
-      /(<script|javascript:)/ // Script injection
-    ];
-
-    for (const pattern of suspiciousPatterns) {
-      if (pattern.test(query)) {
-        throw new ValidationError('Song query contains invalid characters', 
-          'Remove special characters and provide only the song title and artist');
-      }
-    }
-  }
-
-  static validateOutputPath(outputPath: string): void {
-    if (!outputPath || typeof outputPath !== 'string') {
-      throw new ValidationError('Output path must be a valid string');
-    }
-
-    // Check for forbidden characters
-    if (this.FORBIDDEN_CHARS.test(outputPath)) {
-      throw new ValidationError('Output path contains invalid characters', 
-        'Use only standard characters in file paths');
-    }
-
-    // Check length
-    if (path.basename(outputPath).length > this.MAX_FILENAME_LENGTH) {
-      throw new ValidationError(`Filename too long (max ${this.MAX_FILENAME_LENGTH} characters)`, 
-        'Use a shorter filename');
-    }
-
-    // Check for directory traversal
-    const normalized = path.normalize(outputPath);
-    if (normalized.includes('..')) {
-      throw new ValidationError('Output path cannot contain parent directory references', 
-        'Use absolute paths or paths within the current directory');
-    }
-  }
-
-  static validateAudioFormat(format: string): void {
-    const supportedFormats = ['mp3', 'wav', 'flac', 'm4a', 'ogg'];
+    const result = SecurityValidator.validateAudioQuery(query);
     
-    if (!format || typeof format !== 'string') {
-      throw new ValidationError('Audio format must be specified', 
-        `Supported formats: ${supportedFormats.join(', ')}`);
+    if (!result.isValid) {
+      const errorMessage = result.errors.join('; ');
+      throw new ValidationError(
+        `Invalid song query: ${errorMessage}`,
+        'Provide a clean song title and artist (e.g., "The Beatles Hey Jude")'
+      );
     }
 
-    if (!supportedFormats.includes(format.toLowerCase())) {
-      throw new ValidationError(`Unsupported audio format: ${format}`, 
-        `Supported formats: ${supportedFormats.join(', ')}`);
+    // Log warnings if any
+    if (result.warnings.length > 0) {
+      Logger.getInstance().warn(`Song query warnings: ${result.warnings.join('; ')}`);
+    }
+  }
+
+  /**
+   * Validates output path with enhanced security checks
+   */
+  static validateOutputPath(outputPath: string): void {
+    const result = SecurityValidator.validateFilePath(outputPath, {
+      allowAbsolute: true,
+      allowRelative: true,
+      maxLength: 260, // Windows MAX_PATH
+      allowedExtensions: ['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.wma']
+    });
+
+    if (!result.isValid) {
+      const errorMessage = result.errors.join('; ');
+      throw new ValidationError(
+        `Invalid output path: ${errorMessage}`,
+        'Use a valid file path within allowed directories'
+      );
+    }
+
+    // Log warnings if any
+    if (result.warnings.length > 0) {
+      Logger.getInstance().warn(`Output path warnings: ${result.warnings.join('; ')}`);
+    }
+  }
+
+  /**
+   * Validates audio format with whitelist checking
+   */
+  static validateAudioFormat(format: string): void {
+    const result = SecurityValidator.validateAudioFormat(format);
+    
+    if (!result.isValid) {
+      const errorMessage = result.errors.join('; ');
+      throw new ValidationError(
+        `Invalid audio format: ${errorMessage}`,
+        'Use a supported audio format (mp3, wav, flac, m4a, aac, ogg, wma)'
+      );
+    }
+  }
+
+  /**
+   * Comprehensive validation of all download options
+   */
+  static validateDownloadOptions(options: DownloadOptions): ValidationResult {
+    return MusicDownloaderValidator.validateDownloadOptions(options);
+  }
+
+  /**
+   * Sanitizes user input for safe file operations
+   */
+  static sanitizeForFilename(input: string): string {
+    return ValidationUtils.sanitizeFilename(input);
+  }
+
+  /**
+   * Sanitizes command-line arguments
+   */
+  static sanitizeCommandArgument(arg: string): string {
+    return ValidationUtils.sanitizeCommandArg(arg);
+  }
+
+  /**
+   * Validates and sanitizes metadata inputs
+   */
+  static validateMetadata(metadata: Record<string, any>): Record<string, string> {
+    const result = SecurityValidator.validateMetadata(metadata);
+    
+    if (!result.isValid) {
+      Logger.getInstance().warn(`Metadata validation issues: ${result.errors.join('; ')}`);
+    }
+
+    if (result.warnings.length > 0) {
+      Logger.getInstance().warn(`Metadata warnings: ${result.warnings.join('; ')}`);
+    }
+
+    try {
+      const parsed = JSON.parse(result.sanitizedValue || '{}');
+      return parsed as Record<string, string>;
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Path traversal prevention - normalizes and validates paths
+   */
+  static preventPathTraversal(inputPath: string, baseDir?: string): string {
+    const result = SecurityValidator.validateFilePath(inputPath, {
+      allowAbsolute: true,
+      allowRelative: true,
+      ...(baseDir && { baseDirectory: baseDir })
+    });
+
+    if (!result.isValid) {
+      throw new ValidationError(
+        `Unsafe path detected: ${result.errors.join('; ')}`,
+        'Use paths within the allowed directory structure'
+      );
+    }
+
+    return result.sanitizedValue || inputPath;
+  }
+
+  /**
+   * Command injection prevention for external command execution
+   */
+  static preventCommandInjection(command: string): string {
+    return ValidationUtils.sanitizeCommandArg(command);
+  }
+
+  /**
+   * Input length validation with configurable limits
+   */
+  static validateInputLength(input: string, fieldName: string, minLength: number = 1, maxLength: number = 500): void {
+    if (!input || typeof input !== 'string') {
+      throw new ValidationError(`${fieldName} must be a non-empty string`);
+    }
+
+    const trimmed = input.trim();
+    
+    if (trimmed.length < minLength) {
+      throw new ValidationError(
+        `${fieldName} too short (minimum ${minLength} characters)`,
+        `Provide at least ${minLength} characters for ${fieldName.toLowerCase()}`
+      );
+    }
+
+    if (trimmed.length > maxLength) {
+      throw new ValidationError(
+        `${fieldName} too long (maximum ${maxLength} characters)`,
+        `Shorten ${fieldName.toLowerCase()} to ${maxLength} characters or less`
+      );
+    }
+  }
+
+  /**
+   * Character restriction validation
+   */
+  static validateCharacterRestrictions(input: string, fieldName: string, allowedPattern?: RegExp): void {
+    const result = SecurityValidator.validateTextInput(input, {
+      ...(allowedPattern && { allowedChars: allowedPattern }),
+      forbiddenPatterns: [
+        /[\u0000\x1f\u007f\u009f]/, // Control characters
+        /\x3cscript[\x3e]*\x3e/gi,      // Script tags
+        /javascript:/gi,        // JavaScript protocol
+        /vbscript:/gi          // VBScript protocol
+      ]
+    });
+
+    if (!result.isValid) {
+      throw new ValidationError(
+        `${fieldName} contains invalid characters: ${result.errors.join('; ')}`,
+        `Use only standard alphanumeric characters and basic punctuation in ${fieldName.toLowerCase()}`
+      );
     }
   }
 }
@@ -369,14 +476,40 @@ export class MusicDownloader {
   }
 
   private async validateInputs(options: DownloadOptions): Promise<void> {
+    // Comprehensive validation using the enhanced InputValidator
+    const validationResult = InputValidator.validateDownloadOptions(options);
+    
+    if (!validationResult.isValid) {
+      throw new ValidationError(
+        `Input validation failed: ${validationResult.errors.join('; ')}`,
+        'Please correct the input parameters and try again'
+      );
+    }
+
+    // Log any warnings
+    if (validationResult.warnings.length > 0) {
+      await this.logger.warn(`Input validation warnings: ${validationResult.warnings.join('; ')}`);
+    }
+
+    // Individual validations for specific requirements
     InputValidator.validateSongQuery(options.query);
     
     if (options.outputDir) {
-      InputValidator.validateOutputPath(options.outputDir);
+      // Apply path traversal prevention
+      const safePath = InputValidator.preventPathTraversal(options.outputDir);
+      await this.logger.debug(`Validated output directory: ${safePath}`);
     }
     
     if (options.format) {
       InputValidator.validateAudioFormat(options.format);
+    }
+
+    // Additional length and character restrictions
+    InputValidator.validateInputLength(options.query, 'Query', 1, 500);
+    
+    if (options.quality) {
+      InputValidator.validateInputLength(options.quality, 'Quality', 1, 20);
+      InputValidator.validateCharacterRestrictions(options.quality, 'Quality', /^[a-zA-Z0-9k]+$/);
     }
   }
 
@@ -384,49 +517,86 @@ export class MusicDownloader {
     const format = options.format || 'mp3';
     const quality = options.quality || 'best';
     
-    // Create safe filename from query
-    const safeFilename = options.query
-      .replace(InputValidator['FORBIDDEN_CHARS'], '')
-      .replace(/\s+/g, '_')
-      .substring(0, 100);
+    // Sanitize all inputs for safe file operations
+    const sanitizedQuery = InputValidator.sanitizeForFilename(options.query);
+    const sanitizedFormat = InputValidator.sanitizeCommandArgument(format);
+    const sanitizedQuality = InputValidator.sanitizeCommandArgument(quality);
+    
+    await this.logger.debug(`Sanitized inputs - Query: ${sanitizedQuery}, Format: ${sanitizedFormat}, Quality: ${sanitizedQuality}`);
+    
+    // Create safe filename from sanitized query
+    const safeFilename = sanitizedQuery.substring(0, 100) || 'unnamed_track';
+    
+    // Ensure output directory is safe
+    const safeOutputDir = InputValidator.preventPathTraversal(outputDir);
     
     const outputPath = await FileSystemUtils.getUniqueFileName(
-      path.join(outputDir, safeFilename),
-      format
+      path.join(safeOutputDir, safeFilename),
+      sanitizedFormat
     );
 
-    // Build yt-dlp command
+    // Validate final output path
+    const pathValidation = SecurityValidator.validateFilePath(outputPath, {
+      allowAbsolute: true,
+      allowRelative: true,
+      allowedExtensions: ['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.wma'],
+      baseDirectory: safeOutputDir
+    });
+
+    if (!pathValidation.isValid) {
+      throw new ValidationError(
+        `Final output path validation failed: ${pathValidation.errors.join('; ')}`,
+        'Unable to create safe output path'
+      );
+    }
+
+    // Sanitize search term for command injection prevention
+    const safeSearchTerm = InputValidator.preventCommandInjection(options.query);
+    
+    // Build yt-dlp command with sanitized inputs
     const command = [
       'yt-dlp',
       '--extract-flat',
       '--no-playlist',
-      `--format=${quality}`,
-      `--output=${outputPath}`,
+      `--format=${sanitizedQuality}`,
+      `--output=${pathValidation.sanitizedValue}`,
       '--add-metadata',
       options.includeArtwork !== false ? '--embed-thumbnail' : '',
-      `ytsearch:"${options.query}"`
+      `ytsearch:"${safeSearchTerm}"`
     ].filter(Boolean);
 
     try {
+      // Log the command for debugging (with sensitive data sanitized)
+      await this.logger.debug(`Executing command: ${command.join(' ')}`);
+      
       const { stderr } = await execAsync(command.join(' '));
       
       if (stderr && !stderr.includes('WARNING')) {
         throw new NetworkError(`Download failed: ${stderr}`);
       }
 
+      // Use the validated output path
+      const finalOutputPath = pathValidation.sanitizedValue || outputPath;
+
       // Verify file was created
-      if (!(await FileSystemUtils.checkFileExists(outputPath))) {
+      if (!(await FileSystemUtils.checkFileExists(finalOutputPath))) {
         throw new MusicDownloaderError('Download completed but file was not created', 
           'FILE_NOT_CREATED', 'Check disk space and permissions');
       }
 
-      // Extract metadata (simplified)
-      const metadata = await this.extractMetadata(outputPath);
+      // Extract and validate metadata
+      const rawMetadata = await this.extractMetadata(finalOutputPath);
+      const sanitizedMetadata = InputValidator.validateMetadata(rawMetadata || {});
 
       return {
         success: true,
-        filePath: outputPath,
-        metadata: metadata as any
+        filePath: finalOutputPath,
+        metadata: {
+          title: sanitizedMetadata['title'] || 'Unknown',
+          artist: sanitizedMetadata['artist'] || 'Unknown',
+          album: sanitizedMetadata['album'] || undefined,
+          duration: sanitizedMetadata['duration'] || undefined
+        }
       };
 
     } catch (error) {
@@ -529,18 +699,49 @@ export class MusicDownloaderCLI {
     for (let i = 0; i < args.length; i++) {
       const arg = args[i];
       
-      switch (arg) {
+      // Sanitize argument to prevent injection
+      const sanitizedArg = arg ? InputValidator.sanitizeCommandArgument(arg) : '';
+      
+      switch (sanitizedArg) {
         case '--output':
         case '-o':
-          options.outputDir = args[++i] || '';
+          const outputValue = args[++i];
+          if (outputValue) {
+            // Validate and sanitize output directory
+            try {
+              options.outputDir = InputValidator.preventPathTraversal(outputValue);
+            } catch (error) {
+              throw new ValidationError(
+                `Invalid output directory: ${outputValue}`,
+                'Use a valid directory path without traversal patterns'
+              );
+            }
+          }
           break;
         case '--format':
         case '-f':
-          options.format = args[++i] || 'mp3';
+          const formatValue = args[++i];
+          if (formatValue) {
+            const sanitizedFormat = InputValidator.sanitizeCommandArgument(formatValue);
+            try {
+              InputValidator.validateAudioFormat(sanitizedFormat);
+              options.format = sanitizedFormat;
+            } catch (error) {
+              throw new ValidationError(
+                `Invalid format: ${formatValue}`,
+                'Use a supported audio format (mp3, wav, flac, m4a, aac, ogg, wma)'
+              );
+            }
+          }
           break;
         case '--quality':
         case '-q':
-          options.quality = args[++i] || 'best';
+          const qualityValue = args[++i];
+          if (qualityValue) {
+            const sanitizedQuality = InputValidator.sanitizeCommandArgument(qualityValue);
+            InputValidator.validateInputLength(sanitizedQuality, 'Quality', 1, 20);
+            options.quality = sanitizedQuality;
+          }
           break;
         case '--no-artwork':
           options.includeArtwork = false;
@@ -554,13 +755,20 @@ export class MusicDownloaderCLI {
           process.exit(0);
           break;
         default:
+          // Build query from remaining arguments, with sanitization
+          const cleanArg = arg ? InputValidator.sanitizeCommandArgument(arg) : '';
           if (!options.query) {
-            options.query = arg || '';
+            options.query = cleanArg;
           } else {
-            options.query += ' ' + arg;
+            options.query += ' ' + cleanArg;
           }
           break;
       }
+    }
+
+    // Final validation of the complete query
+    if (options.query) {
+      InputValidator.validateInputLength(options.query, 'Query', 1, 500);
     }
 
     return options;

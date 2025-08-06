@@ -52,6 +52,22 @@ export class ExternalToolsIntegration {
       icon: '📝',
       handler: this.handleGistParser.bind(this)
     });
+
+    this.tools.set('file-explorer-quick', {
+      name: 'File Explorer (Quick Launch)',
+      description: 'Quick launch file explorer from current directory',
+      category: 'utilities',
+      icon: '📂',
+      handler: this.handleFileExplorerQuick.bind(this)
+    });
+
+    this.tools.set('music-player-quick', {
+      name: 'Music Player (Quick Launch)',
+      description: 'Quick launch music player',
+      category: 'media',
+      icon: '🎼',
+      handler: this.handleMusicPlayerQuick.bind(this)
+    });
   }
 
   getTools(): Map<string, ToolConfig> {
@@ -121,46 +137,36 @@ export class ExternalToolsIntegration {
           outputCallback(chalk.cyan(`🎵 Searching for: ${query}`));
 
           try {
-            const musicPath = path.join(process.cwd(), 'src', 'music', 'downloader.ts');
+            // Try to use the actual music downloader
+            const { MusicDownloader } = await import('../music/downloader');
+            const downloader = new MusicDownloader();
             
-            if (fs.existsSync(musicPath)) {
-              const child = spawn('npx', ['ts-node', musicPath, query], {
-                shell: true
+            outputCallback(chalk.gray('🔍 Searching for track...'));
+            
+            // Create a progress callback
+            const progressCallback = (progress: number) => {
+              outputCallback(chalk.gray(`📥 Downloading: ${progress}%`));
+            };
+            
+            try {
+              const result = await downloader.download({
+                query: query,
+                outputDir: path.join(process.cwd(), 'downloads', 'music'),
+                quality: 'high',
+                format: 'mp3'
               });
-
-              child.stdout.on('data', (data) => {
-                outputCallback(data.toString());
-              });
-
-              child.stderr.on('data', (data) => {
-                outputCallback(chalk.red(data.toString()));
-              });
-
-              child.on('close', (code) => {
-                if (code === 0) {
-                  outputCallback(chalk.green(`✅ Successfully downloaded: ${query}`));
-                } else {
-                  outputCallback(chalk.red(`❌ Failed to download: ${query}`));
-                }
-                resolve();
-              });
-            } else {
-              outputCallback(chalk.yellow('⚠️  Music downloader not found. Using simulation...'));
               
-              outputCallback(chalk.gray('🔍 Searching for track...'));
-              await this.sleep(1000);
-              outputCallback(chalk.gray('📥 Downloading: 0%'));
-              await this.sleep(500);
-              outputCallback(chalk.gray('📥 Downloading: 25%'));
-              await this.sleep(500);
-              outputCallback(chalk.gray('📥 Downloading: 50%'));
-              await this.sleep(500);
-              outputCallback(chalk.gray('📥 Downloading: 75%'));
-              await this.sleep(500);
-              outputCallback(chalk.gray('📥 Downloading: 100%'));
-              outputCallback(chalk.green(`✅ Downloaded: ${query}`));
-              resolve();
+              if (result.success) {
+                outputCallback(chalk.green(`✅ Successfully downloaded: ${query}`));
+                outputCallback(chalk.gray(`📁 Saved to: ${result.filePath}`));
+              } else {
+                outputCallback(chalk.red(`❌ Failed to download: ${result.error || 'Unknown error'}`));
+              }
+            } catch (downloadError) {
+              outputCallback(chalk.red(`❌ Download error: ${downloadError instanceof Error ? downloadError.message : 'Unknown error'}`));
             }
+            
+            resolve();
           } catch (error) {
             outputCallback(chalk.red(`❌ Error: ${error instanceof Error ? error.message : 'Unknown error'}`));
             resolve();
@@ -638,5 +644,52 @@ export class ExternalToolsIntegration {
 
   private sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  private async handleFileExplorerQuick(
+    screen: blessed.Widgets.Screen,
+    outputCallback: (text: string) => void
+  ): Promise<void> {
+    outputCallback(chalk.cyan('📂 Launching File Explorer...'));
+    
+    try {
+      // The screen needs to be destroyed to allow the file explorer to take over
+      screen.destroy();
+      
+      // Launch the file explorer
+      const { FileExplorer } = await import('../explorer/core/explorer');
+      const { ExplorerUI } = await import('../explorer/ui/interface');
+      
+      const explorer = new FileExplorer({
+        startPath: process.cwd(),
+        showHidden: false,
+        viewMode: 'list'
+      });
+      
+      const ui = new ExplorerUI(explorer);
+      await ui.start();
+      
+    } catch (error) {
+      outputCallback(chalk.red(`❌ Failed to launch File Explorer: ${error instanceof Error ? error.message : 'Unknown error'}`));
+    }
+  }
+
+  private async handleMusicPlayerQuick(
+    screen: blessed.Widgets.Screen,
+    outputCallback: (text: string) => void
+  ): Promise<void> {
+    outputCallback(chalk.cyan('🎼 Launching Music Player...'));
+    
+    try {
+      // The screen needs to be destroyed to allow the music player to take over
+      screen.destroy();
+      
+      // Launch the music player
+      const { MusicPlayerLauncher } = await import('../music/player-index');
+      await MusicPlayerLauncher.launch();
+      
+    } catch (error) {
+      outputCallback(chalk.red(`❌ Failed to launch Music Player: ${error instanceof Error ? error.message : 'Unknown error'}`));
+    }
   }
 }

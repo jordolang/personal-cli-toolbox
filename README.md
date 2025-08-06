@@ -489,6 +489,33 @@ For common issues and frequently asked questions, see the [Troubleshooting Guide
 - **Script execution fails**: Check file permissions with `chmod +x scripts/your-script.sh`
 - **Module-specific issues**: Refer to individual module README files for detailed troubleshooting
 
+## 🔒 Security
+
+**Personal CLI Toolbox implements comprehensive security measures to protect against common vulnerabilities:**
+
+### Security Features
+- **Command Injection Prevention**: Shell metacharacter filtering and command whitelisting
+- **Path Traversal Protection**: Path normalization and directory traversal blocking
+- **Input Validation**: Comprehensive sanitization of all user inputs
+- **File System Security**: Filename sanitization and extension validation
+- **Dependency Security**: Regular vulnerability scanning and secure dependency management
+
+### Security Documentation
+- **[Security Policy](SECURITY.md)**: Vulnerability reporting and security practices
+- **[Security Guidelines](docs/security-guidelines.md)**: Development security checklist and best practices
+- **[Security Testing](docs/security-testing.md)**: Comprehensive security testing procedures
+- **[Dependency Management](docs/dependency-management.md)**: Secure dependency update procedures
+
+### Reporting Security Issues
+If you discover a security vulnerability, please review our [Security Policy](SECURITY.md) for responsible disclosure guidelines. **Do not create public GitHub issues for security vulnerabilities.**
+
+### Security Best Practices for Users
+- **Keep Updated**: Always use the latest version for security fixes
+- **Secure Environment**: Run in isolated environments when processing untrusted input
+- **Input Validation**: Be cautious with script files and user input from untrusted sources
+- **Minimal Permissions**: Run with only necessary system permissions
+- **Monitor Activity**: Review logs for any suspicious command execution attempts
+
 ## 🤝 Contributing
 
 1. Fork the repository

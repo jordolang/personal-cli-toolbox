@@ -21,6 +21,7 @@ export interface ScriptInfo {
 export class ScriptRunner {
   private scriptsDir: string;
   private builtinCommands: Map<string, ScriptInfo>;
+  private allowedExecutables: Set<string>;
 
   constructor() {
     this.scriptsDir = path.join(process.cwd(), 'scripts');
@@ -40,21 +41,41 @@ export class ScriptRunner {
       ['curl', { name: 'curl', type: 'command', description: 'Transfer data from servers' }],
       ['wget', { name: 'wget', type: 'command', description: 'Download files from web' }]
     ]);
+    
+    // Whitelist of allowed executables
+    this.allowedExecutables = new Set([
+      // System commands
+      'ls', 'dir', 'pwd', 'cd', 'echo', 'cat', 'grep', 'find', 'which', 'where',
+      // Development tools
+      'node', 'npm', 'npx', 'yarn', 'pnpm',
+      'git', 'python', 'python3', 'pip', 'pip3',
+      'curl', 'wget', 'rsync',
+      // Shell interpreters
+      'bash', 'sh', 'cmd', 'powershell', 'pwsh',
+      // TypeScript/JavaScript tools
+      'ts-node', 'tsc', 'eslint', 'prettier',
+      // Build tools
+      'make', 'cmake', 'docker', 'docker-compose'
+    ]);
   }
 
   async executeScript(script: string, options: ScriptOptions = {}): Promise<void> {
     const { args = [], env, dryRun = false, timeout = 30000 } = options;
     
     try {
-      console.log(chalk.cyan(`🚀 ${dryRun ? 'DRY RUN - ' : ''}Executing: ${script}`));
+      // Validate and sanitize the script name
+      const sanitizedScript = this.sanitizeInput(script);
+      const sanitizedArgs = args.map(arg => this.sanitizeInput(arg));
       
-      if (args.length > 0) {
-        console.log(chalk.gray(`📝 Arguments: ${args.join(' ')}`));
+      console.log(chalk.cyan(`🚀 ${dryRun ? 'DRY RUN - ' : ''}Executing: ${sanitizedScript}`));
+      
+      if (sanitizedArgs.length > 0) {
+        console.log(chalk.gray(`📝 Arguments: ${sanitizedArgs.join(' ')}`));
       }
 
       if (dryRun) {
         console.log(chalk.yellow('🔍 Command that would be executed:'));
-        console.log(chalk.gray(`   ${script} ${args.join(' ')}`));
+        console.log(chalk.gray(`   ${sanitizedScript} ${sanitizedArgs.join(' ')}`));
         
         if (env) {
           console.log(chalk.gray(`   Environment: ${typeof env === 'string' ? env : JSON.stringify(env)}`));
@@ -80,12 +101,12 @@ export class ScriptRunner {
       }
 
       // Check if it's a script file
-      const scriptPath = await this.findScript(script);
+      const scriptPath = await this.findScript(sanitizedScript);
       
       if (scriptPath) {
-        await this.executeScriptFile(scriptPath, args, envVars, timeout);
+        await this.executeScriptFile(scriptPath, sanitizedArgs, envVars, timeout);
       } else {
-        await this.executeCommand(script, args, envVars, timeout);
+        await this.executeCommand(sanitizedScript, sanitizedArgs, envVars, timeout);
       }
 
     } catch (error) {
@@ -166,10 +187,16 @@ export class ScriptRunner {
     return new Promise((resolve, reject) => {
       console.log(chalk.cyan('⚡ Starting execution...'));
       
+      // Validate command against whitelist
+      if (!this.isAllowedExecutable(command)) {
+        reject(new Error(`Command '${command}' is not in the allowed executables whitelist`));
+        return;
+      }
+      
       const child = spawn(command, args, {
         env,
         stdio: 'inherit',
-        shell: true
+        shell: false
       });
 
       const timeoutHandle = setTimeout(() => {
@@ -306,6 +333,25 @@ export class ScriptRunner {
     const executableExtensions = ['.js', '.ts', '.py', '.sh', '.bat', '.ps1'];
     return executableExtensions.includes(extension.toLowerCase());
   }
+
+  private sanitizeInput(input: string): string {
+    // Remove or escape dangerous characters
+    return input
+      .replace(/[;&|`$(){}\[\]<>\"'\\]/g, '') // Remove shell metacharacters
+      .replace(/\s+/g, ' ') // Normalize whitespace
+      .trim();
+  }
+
+  private isAllowedExecutable(command: string): boolean {
+    // Extract base command name (remove path)
+    const baseCommand = path.basename(command).toLowerCase();
+    
+    // Remove common extensions
+    const withoutExt = baseCommand.replace(/\.(exe|cmd|bat|sh)$/i, '');
+    
+    return this.allowedExecutables.has(baseCommand) || this.allowedExecutables.has(withoutExt);
+  }
+
 
   async createScriptsDirectory(): Promise<void> {
     if (!fs.existsSync(this.scriptsDir)) {

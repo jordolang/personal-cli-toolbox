@@ -209,9 +209,10 @@ export class CLI {
       .description('Preview a file')
       .option('-t, --type <type>', 'Force preview type (text, image, hex)', 'auto')
       .action(async (file, options) => {
-        const { FileExplorer } = await import('../explorer/core/explorer.js');
-        const explorer = new FileExplorer();
-        await explorer.preview(file, options.type);
+        const { FilePreview } = await import('../explorer/preview/preview.js');
+        const preview = new FilePreview();
+        const content = await preview.previewFile(file, options.type);
+        console.log(content);
       });
 
     // Music player command

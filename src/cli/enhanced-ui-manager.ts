@@ -87,7 +87,8 @@ export class EnhancedUIManager {
       label: ' 📂 Categories ',
       items: [
         '🏠 Dashboard',
-        '🚀 Execute',
+        '📁 File Explorer',
+        '🎵 Music Player',
         '📜 Scripts',
         '🧰 External Tools',
         '🔍 Search',
@@ -327,6 +328,14 @@ export class EnhancedUIManager {
       switch (category) {
         case '🏠 Dashboard':
           await this.loadDashboard(scriptTable, outputBox, statusBox);
+          break;
+        
+        case '📁 File Explorer':
+          await this.launchFileExplorer(outputBox, statusBox);
+          break;
+        
+        case '🎵 Music Player':
+          await this.launchMusicPlayer(outputBox, statusBox);
           break;
         
         case '🚀 Execute':
@@ -821,6 +830,79 @@ Select a tool from the table and press Enter to run it.`);
     if (this.screen) {
       this.screen.destroy();
       this.screen = null;
+    }
+  }
+
+  private async launchFileExplorer(
+    outputBox: blessed.Widgets.BoxElement,
+    statusBox: blessed.Widgets.BoxElement
+  ): Promise<void> {
+    if (!this.screen) return;
+
+    outputBox.setContent('{center}{#00d4aa-fg}📁 Launching File Explorer...{/}{/center}');
+    statusBox.setContent('{center}Starting Explorer...{/center}');
+    this.screen.render();
+
+    try {
+      // Destroy current screen to allow file explorer to take over
+      this.cleanup();
+      
+      // Launch the file explorer
+      const { FileExplorer } = await import('../explorer/core/explorer');
+      const { ExplorerUI } = await import('../explorer/ui/interface');
+      
+      const explorer = new FileExplorer({
+        startPath: process.cwd(),
+        showHidden: false,
+        viewMode: 'list'
+      });
+      
+      const ui = new ExplorerUI(explorer);
+      await ui.start();
+      
+    } catch (error) {
+      // Re-create screen if explorer fails
+      this.screen = blessed.screen({
+        smartCSR: true,
+        title: 'CLI Toolbox - Enhanced Terminal Interface',
+        fullUnicode: true
+      });
+      
+      outputBox.setContent(`{red-fg}❌ Failed to launch File Explorer: ${error instanceof Error ? error.message : 'Unknown error'}{/red-fg}`);
+      statusBox.setContent('{center}{red-fg}Failed{/red-fg}{/center}');
+      this.screen.render();
+    }
+  }
+
+  private async launchMusicPlayer(
+    outputBox: blessed.Widgets.BoxElement,
+    statusBox: blessed.Widgets.BoxElement
+  ): Promise<void> {
+    if (!this.screen) return;
+
+    outputBox.setContent('{center}{#00d4aa-fg}🎵 Launching Music Player...{/}{/center}');
+    statusBox.setContent('{center}Starting Player...{/center}');
+    this.screen.render();
+
+    try {
+      // Destroy current screen to allow music player to take over
+      this.cleanup();
+      
+      // Launch the music player
+      const { MusicPlayerLauncher } = await import('../music/player-index');
+      await MusicPlayerLauncher.launch();
+      
+    } catch (error) {
+      // Re-create screen if player fails
+      this.screen = blessed.screen({
+        smartCSR: true,
+        title: 'CLI Toolbox - Enhanced Terminal Interface',
+        fullUnicode: true
+      });
+      
+      outputBox.setContent(`{red-fg}❌ Failed to launch Music Player: ${error instanceof Error ? error.message : 'Unknown error'}{/red-fg}`);
+      statusBox.setContent('{center}{red-fg}Failed{/red-fg}{/center}');
+      this.screen.render();
     }
   }
 }
