@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import chalk from 'chalk';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 
 export interface ScriptOptions {
   args?: string[];
@@ -297,6 +298,14 @@ export class ScriptRunner {
       }
     }
 
+    // Discover PowerShell custom aliases and functions
+    try {
+      const psItems = await this.discoverPowerShellCustomCommands();
+      scripts.push(...psItems);
+    } catch (error) {
+      console.warn(chalk.yellow('⚠️  PowerShell custom command discovery failed:'), error instanceof Error ? error.message : error);
+    }
+
     return scripts.sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -350,6 +359,106 @@ export class ScriptRunner {
     const withoutExt = baseCommand.replace(/\.(exe|cmd|bat|sh)$/i, '');
     
     return this.allowedExecutables.has(baseCommand) || this.allowedExecutables.has(withoutExt);
+  }
+
+  private getPowerShellExecutable(): string | null {
+    // Prefer Windows PowerShell on Windows, otherwise try PowerShell Core
+    if (os.platform() === 'win32') {
+      return 'powershell';
+    }
+    // Non-Windows typically uses pwsh
+    return 'pwsh';
+  }
+
+  private async discoverPowerShellCustomCommands(): Promise<ScriptInfo[]> {
+    const results: ScriptInfo[] = [];
+
+    const psExe = this.getPowerShellExecutable();
+    if (!psExe || !this.isAllowedExecutable(psExe)) {
+      return results;
+    }
+
+    // Build a PowerShell script that outputs JSON containing user-defined aliases and functions.
+    // Heuristics:
+    // - Aliases: those with Options == 'None' are usually user-defined (built-ins are often ReadOnly/Constant)
+    // - Functions: those whose ScriptBlock.File equals $PROFILE (defined in user profile)
+    const psScript = `
+      $ErrorActionPreference = 'SilentlyContinue'
+      $aliases = Get-Alias | Where-Object { $_.Options -eq 'None' } | ForEach-Object {
+        [PSCustomObject]@{
+          Name = $_.Name
+          Definition = $_.Definition
+          Type = 'alias'
+        }
+      }
+      $functions = Get-Command -CommandType Function | Where-Object { $_.ScriptBlock -and $_.ScriptBlock.File -and ($_.ScriptBlock.File -eq $PROFILE) } | ForEach-Object {
+        [PSCustomObject]@{
+          Name = $_.Name
+          Definition = '(function)'
+          Type = 'function'
+          Path = $_.ScriptBlock.File
+        }
+      }
+      $out = [PSCustomObject]@{
+        aliases = $aliases
+        functions = $functions
+      }
+      $out | ConvertTo-Json -Depth 4
+    `;
+
+    return await new Promise<ScriptInfo[]>((resolve) => {
+      const child = spawn(psExe, ['-ExecutionPolicy', 'Bypass', '-Command', psScript], {
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+
+      let stdout = '';
+      let stderr = '';
+
+      child.stdout.on('data', (data) => { stdout += data.toString(); });
+      child.stderr.on('data', (data) => { stderr += data.toString(); });
+
+      child.on('close', () => {
+        try {
+          const parsed = JSON.parse(stdout || '{}');
+          const aliases: Array<{ Name: string; Definition?: string }> = parsed.aliases || [];
+          const functions: Array<{ Name: string; Path?: string }> = parsed.functions || [];
+
+          // Map aliases
+          for (const a of aliases) {
+            if (!a || !a.Name) continue;
+            results.push({
+              name: a.Name,
+              type: 'command',
+              description: a.Definition ? `PowerShell alias -> ${a.Definition}` : 'PowerShell alias',
+              executable: true
+            });
+          }
+
+          // Map functions
+          for (const f of functions) {
+            if (!f || !f.Name) continue;
+            results.push({
+              name: f.Name,
+              type: 'command',
+              description: 'PowerShell function (from profile)',
+              path: f.Path,
+              executable: true
+            });
+          }
+
+          resolve(results);
+        } catch (e) {
+          console.warn(chalk.yellow('⚠️  Failed to parse PowerShell discovery output'), e instanceof Error ? e.message : e);
+          if (stderr) {
+            console.warn(chalk.gray(stderr.trim()));
+          }
+          resolve(results);
+        }
+      });
+
+      child.on('error', () => resolve(results));
+    });
   }
 
 

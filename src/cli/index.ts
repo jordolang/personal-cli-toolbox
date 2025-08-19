@@ -231,6 +231,15 @@ export class CLI {
         }
       });
 
+    // NPM command discovery
+    this.program
+      .command('npm-commands')
+      .description('Show notable npm commands and package.json scripts in the current directory')
+      .action(async () => {
+        const { showNpmCommands } = await import('./npm-commands');
+        await showNpmCommands();
+      });
+
     // Test command for quick validation
     this.program
       .command('hello')
